@@ -1,20 +1,24 @@
-# Introduction 
-TODO: Give a short introduction of your project. Let this section explain the objectives or the motivation behind this project. 
+# AI SQL Query Assistant
 
-# Getting Started
-TODO: Guide users through getting your code up and running on their own system. In this section you can talk about:
-1.	Installation process
-2.	Software dependencies
-3.	Latest releases
-4.	API references
+Ask questions in plain language; the app generates, validates, runs (read-only) and explains SQL against your PostgreSQL or MySQL databases. Multi-tenant, role-based, audited.
 
-# Build and Test
-TODO: Describe and show how to build your code and run the tests. 
+- **Backend:** FastAPI, SQLAlchemy, Alembic, SQLGlot, Argon2, JWT. Layers: `api` -> `services` -> `repositories` -> `models`; customer databases only via `gateways/external_db`, the LLM only via `gateways/llm`.
+- **Frontend:** React, TypeScript (strict), Vite, Tailwind, TanStack Query, Recharts, Monaco.
+- **Docs:** `docs/01`-`04` design, `docs/05-security-review.md`, `docs/06-deployment.md`, `docs/PROGRESS.md` (status and known gaps).
 
-# Contribute
-TODO: Explain how other users and developers can contribute to make your code better. 
+## Develop
+```
+docker compose -f infra/docker-compose.dev.yml up -d   # dev Postgres (55432) and MySQL (53500); adjust to your infra file
+cd backend; python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
+alembic upgrade head; uvicorn app.main:app --reload
+cd frontend; npm ci; npm run dev
+```
+Configuration is environment variables only (see `backend/app/core/config.py`); never commit secrets. Without `ANTHROPIC_API_KEY` the AI endpoints return 503.
 
-If you want to learn more about creating good readme files then refer the following [guidelines](https://docs.microsoft.com/en-us/azure/devops/repos/git/create-a-readme?view=azure-devops). You can also seek inspiration from the below readme files:
-- [ASP.NET Core](https://github.com/aspnet/Home)
-- [Visual Studio Code](https://github.com/Microsoft/vscode)
-- [Chakra Core](https://github.com/Microsoft/ChakraCore)
+## Test
+- Backend: `cd backend; .venv\Scripts\python -m pytest -q` (needs the dev Postgres and MySQL; about 12 minutes).
+- Frontend (run from PowerShell on Windows): `npx tsc -b`, `npx vitest run`, `npx oxlint`, `npx playwright test`.
+- Production-image smoke: `npx playwright test -c playwright.stack.config.ts` against the compose stack.
+
+## Deploy
+See `docs/06-deployment.md`. The backend must run as a single replica.

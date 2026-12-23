@@ -1,0 +1,17 @@
+[project]
+name = "ai-sql-assistant-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "alembic"]
+# B101: `assert ctx.org_id is not None` only narrows types after the permission dependency has already guaranteed it.
+# B608: the catalog queries in gateways/external_db/introspect.py interpolate module constants only, never user input.
+skips = ["B101", "B608"]

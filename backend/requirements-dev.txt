@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest==9.2.0
+pytest-asyncio==1.5.0
+aiosmtpd==1.4.6
+claude-agent-sdk==0.2.195  # dev-only LLM provider (LLM_PROVIDER=claude_subscription)

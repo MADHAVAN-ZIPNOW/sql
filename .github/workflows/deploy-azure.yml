@@ -1,0 +1,35 @@
+# Manual deployment of the two images to Azure Container Apps (see docs/06-deployment.md). Run `infra/azure/main.bicep` once first.
+# Requires a federated-credential (OIDC) app registration; no long-lived Azure secrets are stored in GitHub.
+name: Deploy to Azure
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Image tag (defaults to the commit SHA)", required: false }
+permissions:
+  id-token: write
+  contents: read
+env:
+  TAG: ${{ inputs.tag || github.sha }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production   # configure required reviewers on this GitHub environment
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push images in ACR
+        run: |
+          az acr build -r "${{ vars.ACR_NAME }}" -t "sqlassist-backend:$TAG" backend
+          az acr build -r "${{ vars.ACR_NAME }}" -t "sqlassist-web:$TAG" frontend
+      - name: Migrate the database (one-off job, before any new replica starts)
+        run: |
+          az containerapp job update -g "${{ vars.AZURE_RG }}" -n sqlassist-migrate --image "${{ vars.ACR_NAME }}.azurecr.io/sqlassist-backend:$TAG"
+          az containerapp job start -g "${{ vars.AZURE_RG }}" -n sqlassist-migrate
+      - name: Roll out
+        run: |
+          az containerapp update -g "${{ vars.AZURE_RG }}" -n sqlassist-backend --image "${{ vars.ACR_NAME }}.azurecr.io/sqlassist-backend:$TAG"
+          az containerapp update -g "${{ vars.AZURE_RG }}" -n sqlassist-web --image "${{ vars.ACR_NAME }}.azurecr.io/sqlassist-web:$TAG"

@@ -1,0 +1,70 @@
+# Production-like stack on one machine: Postgres -> migrate -> backend -> nginx (the only published port).
+# Usage:  cp infra/stack.env.example infra/stack.env   (fill every value)   then
+#         docker compose --env-file infra/stack.env -f infra/docker-compose.yml up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sqlassist
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: sqlassist
+    volumes: [stackdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sqlassist"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Trial-only mail sink with a real SMTP server. Remove it (and set SMTP_*) when you have a relay.
+  mail:
+    image: axllent/mailpit:v1.21
+    ports: ["127.0.0.1:8025:8025"]
+    restart: unless-stopped
+
+  migrate:
+    build: ../backend
+    command: ["alembic", "upgrade", "head"]
+    environment: &appenv
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://sqlassist:${DB_PASSWORD}@db:5432/sqlassist
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (32+ random chars)}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY (urlsafe base64 of 32 random bytes)}
+      ENCRYPTION_KEY_ID: ${ENCRYPTION_KEY_ID:-k1}
+      CORS_ORIGINS: ${PUBLIC_URL:?set PUBLIC_URL}
+      FRONTEND_URL: ${PUBLIC_URL}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ALLOW_PRIVATE_DB_HOSTS: ${ALLOW_PRIVATE_DB_HOSTS:-false}
+      BILLING_ALLOW_UNPAID_UPGRADES: "false"
+      # Email: the bundled Mailpit catches everything (UI on http://127.0.0.1:8025). For real delivery point these at your SMTP relay.
+      EMAIL_BACKEND: smtp
+      SMTP_HOST: ${SMTP_HOST:-mail}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      EMAIL_FROM: ${EMAIL_FROM:-AI SQL Assistant <no-reply@localhost>}
+      TRUSTED_PROXY_HOPS: "1"  # exactly one proxy (the nginx container) in front of the API
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  backend:
+    build: ../backend
+    environment: *appenv
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+    # no `ports:` on purpose: only nginx can reach the API
+
+  web:
+    build: ../frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+    ports: ["${WEB_PORT:-8080}:8080"]
+    depends_on:
+      backend: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  stackdata:

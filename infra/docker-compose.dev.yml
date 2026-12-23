@@ -1,0 +1,27 @@
+# Dev infrastructure. Ports are offset (55432) to avoid clashing with other local Postgres instances.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sqlassist
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:-devpassword}
+      POSTGRES_DB: sqlassist
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sqlassist"]
+      interval: 5s
+      retries: 10
+  # Sample *external* MySQL used to test customer-database connectivity (not the app database).
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: sampledb
+    ports: ["127.0.0.1:53500:3306"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-prootpassword"]
+      interval: 5s
+      retries: 20
+volumes:
+  pgdata:
