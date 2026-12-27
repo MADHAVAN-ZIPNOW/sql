@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AuthLayout, Field } from '@/features/auth/AuthLayout'
+import { fetchSignInOptions } from '@/features/auth/api'
 import { useAuth } from '@/features/auth/AuthContext'
 import { loginSchema, type LoginInput } from '@/features/auth/schemas'
 import { ApiError } from '@/lib/api'
@@ -15,6 +16,9 @@ export default function LoginPage() {
   const from = (useLocation().state as { from?: string } | null)?.from ?? '/'
   const [formError, setFormError] = useState<string | null>(null)
   const [needsMfa, setNeedsMfa] = useState(false)
+  const [options, setOptions] = useState<{ microsoft: boolean; password: boolean } | null>(null)
+  useEffect(() => { fetchSignInOptions().then(setOptions).catch(() => setOptions({ microsoft: false, password: true })) }, [])
+  const ssoError = new URLSearchParams(useLocation().search).get('error')
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginInput>({ resolver: zodResolver(loginSchema) })
 
   if (status === 'authenticated') return <Navigate to="/" replace />
@@ -32,8 +36,20 @@ export default function LoginPage() {
     }
   })
 
+  const microsoft = options?.microsoft && (
+    <div className="space-y-3">
+      {ssoError && <p role="alert" className="text-sm text-destructive">{ssoError === 'denied' ? 'This account is not allowed to use this app.' : 'Sign-in did not finish. Please try again.'}</p>}
+      <Button asChild className="w-full"><a href="/api/v1/auth/microsoft/login">Sign in with Microsoft</a></Button>
+    </div>
+  )
+
+  if (options && !options.password) {
+    return <AuthLayout title="Sign in" subtitle="Use your work account to continue.">{microsoft}</AuthLayout>
+  }
+
   return (
     <AuthLayout title="Sign in" subtitle="Welcome back. Enter your details to continue.">
+      {microsoft && <div className="mb-4">{microsoft}</div>}
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <Field label="Email" id="email" error={errors.email?.message}>
           <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} {...register('email')} />

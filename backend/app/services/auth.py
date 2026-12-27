@@ -21,6 +21,7 @@ from app.services.billing import BillingService
 from app.services.email import EmailSender
 
 GENERIC_LOGIN_ERROR = "Invalid email or password"
+SHARED_ORG_SLUG = "dtek-team"
 
 
 @dataclass
@@ -123,6 +124,27 @@ class AuthService:
         active_org = await self._pick_org(user.id, org_id)
         session = await self._issue(user, active_org, uuid.uuid4(), ip, ua)
         await self.audit.log("auth.login", actor_id=user.id, org_id=active_org)
+        return session
+
+    async def sso_login(self, email: str, full_name: str, ip: str | None, ua: str | None) -> Session | None:
+        """Sign in someone Microsoft has verified, creating the account and the shared team workspace as needed."""
+        user = await self.users.by_email(email)
+        if user is None:  # a random password nobody knows: this account signs in through Microsoft only
+            user = await self.users.add(User(email=email, password_hash=hash_password(new_opaque_token()),
+                                             full_name=full_name.strip()[:200], email_verified_at=_now()))
+        if not user.is_active:
+            return None
+        org_id = await self.orgs.id_by_slug(SHARED_ORG_SLUG)
+        if org_id is None:
+            org = await self.orgs.create(Organization(name="DTEK", slug=SHARED_ORG_SLUG, owner_id=user.id))
+            org_id = org.id
+            await BillingService(self.db).start(org_id, "pro")  # internal team: not held to the free plan's 50 questions
+        if await self.orgs.membership(org_id, user.id) is None:
+            role = await self.orgs.role_by_name("org_admin", "organization")
+            await self.orgs.add_member(org_id, user.id, role.id)
+        user.last_login_at = _now()
+        session = await self._issue(user, org_id, uuid.uuid4(), ip, ua)
+        await self.audit.log("auth.login_microsoft", actor_id=user.id, org_id=org_id)
         return session
 
     async def _pick_org(self, user_id: uuid.UUID, requested: uuid.UUID | None) -> uuid.UUID | None:

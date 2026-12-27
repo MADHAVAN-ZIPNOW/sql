@@ -34,9 +34,9 @@ class BillingService:
     def __init__(self, db: AsyncSession, audit: AuditService | None = None):
         self.db, self.audit, self.repo = db, audit, BillingRepository(db)
 
-    async def start(self, org_id: uuid.UUID) -> None:
-        """Every new organization starts on Free."""
-        free = await self.repo.plan_by_code("free")
+    async def start(self, org_id: uuid.UUID, plan_code: str = "free") -> None:
+        """Every new organization starts on Free unless the caller says otherwise."""
+        free = await self.repo.plan_by_code(plan_code)
         if free is not None:
             await self.repo.start(org_id, free)
 

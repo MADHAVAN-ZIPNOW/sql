@@ -91,6 +91,9 @@ class OrgRepository:
     async def role_by_name(self, name: str, scope: str) -> Role:
         return (await self.s.execute(select(Role).where(Role.name == name, Role.scope == scope))).scalar_one()
 
+    async def id_by_slug(self, slug: str) -> uuid.UUID | None:
+        return (await self.s.execute(select(Organization.id).where(Organization.slug == slug))).scalar_one_or_none()
+
     async def slug_exists(self, slug: str) -> bool:
         return (await self.s.execute(select(Organization.id).where(Organization.slug == slug))).first() is not None
 

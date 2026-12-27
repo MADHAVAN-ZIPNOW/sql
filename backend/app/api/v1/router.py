@@ -1,9 +1,10 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import admin, ai, analytics, auth, subscriptions, connections, dashboards, history, query, saved_queries, health, organizations
+from app.api.v1.endpoints import admin, ai, analytics, auth, subscriptions, connections, dashboards, history, query, saved_queries, health, organizations, microsoft
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
+api_router.include_router(microsoft.router)
 api_router.include_router(health.router)
 api_router.include_router(organizations.router)
 api_router.include_router(connections.router)

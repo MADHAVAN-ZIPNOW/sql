@@ -18,6 +18,7 @@ export const register = (i: RegisterInput) =>
     method: 'POST',
     json: { email: i.email, password: i.password, full_name: i.full_name, organization_name: i.organization_name || undefined },
   })
+export const fetchSignInOptions = () => api<{ microsoft: boolean; password: boolean }>('/auth/config')
 export const fetchMe = () => api<Me>('/auth/me')
 export const logout = async () => { await api<void>('/auth/logout', { method: 'POST' }).catch(() => {}); setAccessToken(null) }
 export const forgotPassword = (email: string) => api<{ message: string }>('/auth/forgot-password', { method: 'POST', json: { email } })

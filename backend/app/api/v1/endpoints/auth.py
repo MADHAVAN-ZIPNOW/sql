@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.api.deps import AuthContext, get_auth_context, get_auth_service
 from app.core.config import get_settings
+from app.core.errors import PermissionDenied
 from app.core.rate_limit import client_ip, limit
 from app.schemas.auth import (ForgotPasswordRequest, LoginRequest, MeResponse, MessageResponse, MfaSetupResponse,
                               MfaVerifyRequest, RegisterRequest, ResetPasswordRequest, SwitchOrgRequest, TokenResponse,
@@ -10,6 +11,11 @@ from app.services.auth import AuthService, Session
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 COOKIE = "refresh_token"
+
+
+def _password_only() -> None:
+    if not get_settings().password_login:
+        raise PermissionDenied("Sign in with Microsoft")
 
 
 def _set_cookie(resp: Response, token: str) -> None:
@@ -29,19 +35,19 @@ def _meta(request: Request) -> tuple[str | None, str | None]:
 
 
 @router.post("/register", response_model=MessageResponse, status_code=status.HTTP_201_CREATED,
-             dependencies=[Depends(limit("register", 10, 3600))])
+             dependencies=[Depends(_password_only), Depends(limit("register", 10, 3600))])
 async def register(body: RegisterRequest, svc: AuthService = Depends(get_auth_service)):
     await svc.register(body.email, body.password, body.full_name, body.organization_name)
     return MessageResponse(message="Registered. Please verify your email.")
 
 
-@router.post("/verify-email", response_model=MessageResponse, dependencies=[Depends(limit("verify", 20, 3600))])
+@router.post("/verify-email", response_model=MessageResponse, dependencies=[Depends(_password_only), Depends(limit("verify", 20, 3600))])
 async def verify_email(body: VerifyEmailRequest, svc: AuthService = Depends(get_auth_service)):
     await svc.verify_email(body.token)
     return MessageResponse(message="Email verified")
 
 
-@router.post("/login", response_model=TokenResponse, dependencies=[Depends(limit("login", 10, 60))])
+@router.post("/login", response_model=TokenResponse, dependencies=[Depends(_password_only), Depends(limit("login", 10, 60))])
 async def login(body: LoginRequest, request: Request, response: Response, svc: AuthService = Depends(get_auth_service)):
     ip, ua = _meta(request)
     sess = await svc.login(body.email, body.password, body.mfa_code, body.organization_id, ip, ua)
@@ -75,13 +81,13 @@ async def logout(request: Request, response: Response, svc: AuthService = Depend
 
 
 @router.post("/forgot-password", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED,
-             dependencies=[Depends(limit("forgot", 5, 3600))])
+             dependencies=[Depends(_password_only), Depends(limit("forgot", 5, 3600))])
 async def forgot_password(body: ForgotPasswordRequest, svc: AuthService = Depends(get_auth_service)):
     await svc.forgot_password(body.email)
     return MessageResponse(message="If the account exists, a reset email has been sent.")
 
 
-@router.post("/reset-password", response_model=MessageResponse, dependencies=[Depends(limit("reset", 10, 3600))])
+@router.post("/reset-password", response_model=MessageResponse, dependencies=[Depends(_password_only), Depends(limit("reset", 10, 3600))])
 async def reset_password(body: ResetPasswordRequest, svc: AuthService = Depends(get_auth_service)):
     await svc.reset_password(body.token, body.new_password)
     return MessageResponse(message="Password updated")
