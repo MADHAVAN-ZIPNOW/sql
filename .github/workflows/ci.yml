@@ -97,7 +97,7 @@ jobs:
       - run: docker build -t sqlassist-backend:ci backend
       - run: docker build -t sqlassist-web:ci frontend
       - name: Scan images (fixable HIGH/CRITICAL vulnerabilities fail the build)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with: { image-ref: "sqlassist-backend:ci", severity: "HIGH,CRITICAL", ignore-unfixed: true, exit-code: "1" }
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with: { image-ref: "sqlassist-web:ci", severity: "HIGH,CRITICAL", ignore-unfixed: true, exit-code: "1" }
