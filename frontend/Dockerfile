@@ -7,7 +7,7 @@ COPY . .
 RUN npm run build
 
 # Unprivileged nginx (uid 101, port 8080, no root needed).
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 ENV BACKEND_URL=http://backend:8000
 COPY docker/security-headers.conf /etc/nginx/security-headers.conf
 COPY docker/nginx.conf.template /etc/nginx/templates/default.conf.template
